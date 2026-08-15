@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
+
+<title>Absensi Siswa</title>
+
+<script src="https://unpkg.com/html5-qrcode"
+        type="text/javascript">
+</script>
+
+<style>
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f2f5f9;
+}
+
+.container {
+  width: 100%;
+  max-width: 500px;
+  margin: auto;
+  padding: 15px;
+}
+
+.header {
+  background: #1565c0;
+  color: white;
+  text-align: center;
+  padding: 20px;
+  border-radius: 15px;
+  margin-bottom: 15px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 25px;
+}
+
+.header p {
+  margin: 7px 0 0;
+}
+
+.card {
+  background: white;
+  padding: 15px;
+  border-radius: 15px;
+  margin-bottom: 15px;
+  box-shadow: 0 3px 10px rgba(0,0,0,.08);
+}
+
+#reader {
+  width: 100%;
+}
+
+.info {
+  text-align: center;
+  color: #666;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.data {
+  margin-top: 10px;
+}
+
+.label {
+  color: #777;
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+.value {
+  font-size: 19px;
+  font-weight: bold;
+  margin-top: 3px;
+}
+
+.status {
+  padding: 15px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: bold;
+  margin-top: 15px;
+  white-space: pre-line;
+  display: none;
+}
+
+.success {
+  background: #dff5e4;
+  color: #137333;
+}
+
+.error {
+  background: #ffe1e1;
+  color: #b00020;
+}
+
+.loading {
+  text-align: center;
+  color: #1565c0;
+  font-weight: bold;
+  padding: 10px;
+  display: none;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="header">
+
+    <h1>ABSENSI SISWA</h1>
+
+    <p>Scan barcode siswa</p>
+
+  </div>
+
+
+  <div class="card">
+
+    <div id="reader"></div>
+
+    <div class="info">
+      Arahkan kamera ke barcode siswa
+    </div>
+
+    <div id="loading"
+         class="loading">
+
+      Memproses absensi...
+
+    </div>
+
+  </div>
+
+
+  <div class="card">
+
+    <div class="data">
+
+      <div class="label">
+        NIS
+      </div>
+
+      <div class="value"
+           id="nis">
+        -
+      </div>
+
+
+      <div class="label">
+        Nama Siswa
+      </div>
+
+      <div class="value"
+           id="nama">
+        -
+      </div>
+
+
+      <div class="label">
+        Kelas
+      </div>
+
+      <div class="value"
+           id="kelas">
+        -
+      </div>
+
+    </div>
+
+
+    <div id="status"
+         class="status">
+    </div>
+
+  </div>
+
+</div>
+
+
+<script>
+
+
+// ====================================================
+// URL GOOGLE APPS SCRIPT
+// ====================================================
+
+const API_URL =
+  "https://script.google.com/macros/s/AKfycbxfa_vBTTUDqtxQvTCnWPufXhEnyqobbKtZzB-zJK3kjb7EhIehE5aT84ke2GpY40On/exec";
+
+
+// ====================================================
+// VARIABEL
+// ====================================================
+
+let sedangProses = false;
+
+let scanner = null;
+
+
+// ====================================================
+// MULAI KAMERA
+// ====================================================
+
+function mulaiScanner() {
+
+  scanner = new Html5Qrcode("reader");
+
+
+  scanner.start(
+
+    {
+      facingMode: "environment"
+    },
+
+    {
+      fps: 10,
+
+      qrbox: {
+        width: 250,
+        height: 150
+      }
+
+    },
+
+    function(decodedText) {
+
+      if (sedangProses) {
+        return;
+      }
+
+      sedangProses = true;
+
+      prosesBarcode(decodedText);
+
+    },
+
+    function(errorMessage) {
+
+      // Abaikan error ketika scanner
+      // sedang mencari barcode
+
+    }
+
+  )
+
+  .catch(function(error) {
+
+    tampilStatus(
+      "Kamera tidak dapat digunakan.\n" +
+      "Pastikan izin kamera diberikan.",
+      false
+    );
+
+    console.log(error);
+
+  });
+
+}
+
+
+// ====================================================
+// PROSES BARCODE
+// ====================================================
+
+function prosesBarcode(barcode) {
+
+  document.getElementById("loading")
+    .style.display = "block";
+
+
+  const callbackName =
+    "hasilAbsensi_" +
+    Date.now();
+
+
+  window[callbackName] =
+    function(response) {
+
+      // Hapus callback
+      delete window[callbackName];
+
+
+      document.getElementById("loading")
+        .style.display = "none";
+
+
+      // ==============================================
+      // BERHASIL
+      // ==============================================
+
+      if (response.success) {
+
+        document.getElementById("nis")
+          .textContent = response.nis;
+
+        document.getElementById("nama")
+          .textContent = response.nama;
+
+        document.getElementById("kelas")
+          .textContent = response.kelas;
+
+
+        tampilStatus(
+
+          "✓ ABSEN BERHASIL\n" +
+          response.waktu,
+
+          true
+
+        );
+
+
+        // Siap scan berikutnya
+        setTimeout(function() {
+
+          resetData();
+
+        }, 2000);
+
+
+        return;
+
+      }
+
+
+      // ==============================================
+      // SUDAH ABSEN
+      // ==============================================
+
+      if (response.duplicate) {
+
+        document.getElementById("nis")
+          .textContent = response.nis;
+
+        document.getElementById("nama")
+          .textContent = response.nama;
+
+        document.getElementById("kelas")
+          .textContent = response.kelas;
+
+
+        tampilStatus(
+          "⚠ " + response.message,
+          false
+        );
+
+
+        setTimeout(function() {
+
+          resetData();
+
+        }, 2000);
+
+
+        return;
+
+      }
+
+
+      // ==============================================
+      // BARCODE TIDAK DITEMUKAN
+      // ==============================================
+
+      tampilStatus(
+        "⚠ " + response.message,
+        false
+      );
+
+
+      setTimeout(function() {
+
+        sedangProses = false;
+
+      }, 2000);
+
+    };
+
+
+  // ==============================================
+  // BUAT SCRIPT JSONP
+  // ==============================================
+
+  const script =
+    document.createElement("script");
+
+
+  script.src =
+    API_URL +
+    "?action=absen" +
+    "&barcode=" +
+    encodeURIComponent(barcode) +
+    "&callback=" +
+    callbackName;
+
+
+  script.onerror =
+    function() {
+
+      document.getElementById("loading")
+        .style.display = "none";
+
+
+      tampilStatus(
+        "Gagal menghubungi server absensi.",
+        false
+      );
+
+
+      delete window[callbackName];
+
+      sedangProses = false;
+
+    };
+
+
+  document.body.appendChild(script);
+
+}
+
+
+// ====================================================
+// RESET
+// ====================================================
+
+function resetData() {
+
+  document.getElementById("nis")
+    .textContent = "-";
+
+  document.getElementById("nama")
+    .textContent = "-";
+
+  document.getElementById("kelas")
+    .textContent = "-";
+
+
+  document.getElementById("status")
+    .style.display = "none";
+
+
+  sedangProses = false;
+
+}
+
+
+// ====================================================
+// STATUS
+// ====================================================
+
+function tampilStatus(
+  pesan,
+  berhasil
+) {
+
+  const status =
+    document.getElementById("status");
+
+
+  status.textContent = pesan;
+
+
+  status.style.display =
+    "block";
+
+
+  status.className =
+    "status " +
+    (berhasil
+      ? "success"
+      : "error");
+
+}
+
+
+// ====================================================
+// JALANKAN
+// ====================================================
+
+window.onload =
+  function() {
+
+    mulaiScanner();
+
+  };
+
+</script>
+
+</body>
+
+</html>
